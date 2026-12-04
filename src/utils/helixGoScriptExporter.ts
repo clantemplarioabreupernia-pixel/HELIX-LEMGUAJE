@@ -82,6 +82,7 @@ export const HELIX_GO_OPCODE_DEFINITIONS: GoOpcodeDefinition[] = [
   { opcode: 'BLOCH_ROT', goConst: 'OpBlochRot', category: 'FISICA_CUANTICA', glyphs: 'ᛟᚲ', description: 'Evolución unitaria Schrödinger-Pauli en Bloch' },
   { opcode: 'BVN_LATTICE', goConst: 'OpBvnLattice', category: 'FISICA_CUANTICA', glyphs: 'ᚦᛉ', description: 'Evalúa reticulado cuántico Birkhoff-von Neumann' },
   { opcode: 'WEBER_GUARD', goConst: 'OpWeberGuard', category: 'FISICA_CUANTICA', glyphs: 'ᛋᚦ', description: 'Filtro perceptual Weber-Fechner (SKIP_FRAME)' },
+  { opcode: 'GEOM_SEAL', goConst: 'OpGeomSeal', category: 'FISICA_CUANTICA', glyphs: 'ᛟᚹ', description: 'Epílogo geométrico universal (T²/Schläfli-Euler/φ/Helmholtz)' },
 
   { opcode: 'MESH_NODE', goConst: 'OpMeshNode', category: 'ESCENA_3D', glyphs: 'ᚠᛜ', description: 'Declara nodo geométrico 3D acotado en triángulos' },
   { opcode: 'MAT_ORM', goConst: 'OpMatOrm', category: 'ESCENA_3D', glyphs: 'ᛟᛣ', description: 'Asigna canales PBR ORM [0..1]' },
@@ -171,6 +172,7 @@ export function generateStructuredGoScriptFile(
     ['ᛟᚲ', 'OpBlochRot'],
     ['ᚦᛉ', 'OpBvnLattice'],
     ['ᛋᚦ', 'OpWeberGuard'],
+    ['ᛟᚹ', 'OpGeomSeal'],
   ];
   for (const [g, c] of extraPhysicsGlyphs) {
     glyphLookupMap.set(g, c);
@@ -375,24 +377,31 @@ type HelixVM struct {
 \tIOBuffer     []string
 \tSoACells     []SoACell
 \tSoATension   []float64
-\tBlochVec     [3]float64
-\tBlochNormSq  float64
-\tWeberSkipped int
+\tBlochVec       [3]float64
+\tBlochNormSq    float64
+\tWeberSkipped   int
+\tGeomTopology   string
+\tGeomSampling   string
+\tGeomEulerChi   int
+\tGeomWavenumber float64
+\tGeomSealed     bool
 }
 
 func NewHelixVM(nativeOS bool, rootDir string) *HelixVM {
 \treturn &HelixVM{
-\t\tTotalMem:    1024,
-\t\tNativeOS:    nativeOS,
-\t\tRootDir:     rootDir,
-\t\tEntropySeed: 0x1A2B,
-\t\tVars:        make(map[string]float64),
-\t\tStringVars:  make(map[string]string),
-\t\tArrays:      make(map[string][]float64),
-\t\tFiles:       make(map[string]string),
-\t\tFunctions:   make(map[string]fnDef),
-\t\tBlochVec:    [3]float64{0, 0, 1},
-\t\tBlochNormSq: 1.0,
+\t\tTotalMem:     1024,
+\t\tNativeOS:     nativeOS,
+\t\tRootDir:      rootDir,
+\t\tEntropySeed:  0x1A2B,
+\t\tVars:         make(map[string]float64),
+\t\tStringVars:   make(map[string]string),
+\t\tArrays:       make(map[string][]float64),
+\t\tFiles:        make(map[string]string),
+\t\tFunctions:    make(map[string]fnDef),
+\t\tBlochVec:     [3]float64{0, 0, 1},
+\t\tBlochNormSq:  1.0,
+\t\tGeomTopology: "TORUS_T2",
+\t\tGeomSampling: "PHI_FIBONACCI",
 \t}
 }
 
@@ -706,6 +715,25 @@ func VerifySymbolicBounds(program []Instruction) error {
 \t\t\t\tif v, err := strconv.ParseFloat(inst.Args[c], 64); err == nil && (v < 0 || v > 1) {
 \t\t\t\t\treturn fmt.Errorf("SMT_ORM_BOUNDS linea %d: canal ORM %g fuera de [0,1]", inst.Line, v)
 \t\t\t\t}
+\t\t\t}
+\t\tcase OpGeomSeal:
+\t\t\ttopo := "TORUS_T2"
+\t\t\tsamp := "PHI_FIBONACCI"
+\t\t\tif len(inst.Args) >= 1 && inst.Args[0] != "" {
+\t\t\t\ttopo = strings.ToUpper(inst.Args[0])
+\t\t\t}
+\t\t\tif len(inst.Args) >= 2 && inst.Args[1] != "" {
+\t\t\t\tsamp = strings.ToUpper(inst.Args[1])
+\t\t\t}
+\t\t\tswitch topo {
+\t\t\tcase "TORUS_T2", "ICOSAHEDRON", "DODECAHEDRON", "OCTAHEDRON", "CUBE", "TETRAHEDRON", "A2_HEX":
+\t\t\tdefault:
+\t\t\t\treturn fmt.Errorf("SMT_GEOM_TOPOLOGY linea %d: topologia Schlafli/Euler desconocida (%s)", inst.Line, topo)
+\t\t\t}
+\t\t\tswitch samp {
+\t\t\tcase "PHI_FIBONACCI", "A2_HEX_VORONOI", "SCHLAFLI_GEODESIC":
+\t\t\tdefault:
+\t\t\t\treturn fmt.Errorf("SMT_GEOM_TOPOLOGY linea %d: esquema de muestreo invalido (%s)", inst.Line, samp)
 \t\t\t}
 \t\tcase OpEnd:
 \t\t\tif inst.LoopStartPC >= 0 && len(loops) > 0 && loops[len(loops)-1].startPC == inst.LoopStartPC {
@@ -1176,6 +1204,38 @@ func (vm *HelixVM) Run(program []Instruction) error {
 \t\t\tif len(inst.Args) >= 4 {
 \t\t\t\tvm.Vars[inst.Args[3]] = decision
 \t\t\t}
+
+\t\tcase OpGeomSeal:
+\t\t\ttopo := "TORUS_T2"
+\t\t\tsamp := "PHI_FIBONACCI"
+\t\t\tfreqHz := 457.84
+\t\t\tif len(inst.Args) >= 1 && inst.Args[0] != "" {
+\t\t\t\ttopo = strings.ToUpper(inst.Args[0])
+\t\t\t}
+\t\t\tif len(inst.Args) >= 2 && inst.Args[1] != "" {
+\t\t\t\tsamp = strings.ToUpper(inst.Args[1])
+\t\t\t}
+\t\t\tif len(inst.Args) >= 3 && strings.ToUpper(inst.Args[2]) != "29EDO" {
+\t\t\t\tif hz, err := vm.resolveFloat(inst.Args[2]); err == nil && hz > 0 {
+\t\t\t\t\tfreqHz = hz
+\t\t\t\t}
+\t\t\t}
+\t\t\tchi := 2
+\t\t\tswitch topo {
+\t\t\tcase "TORUS_T2":
+\t\t\t\tchi = 0
+\t\t\tcase "A2_HEX":
+\t\t\t\tchi = 1
+\t\t\t}
+\t\t\tvm.GeomTopology = topo
+\t\t\tvm.GeomSampling = samp
+\t\t\tvm.GeomEulerChi = chi
+\t\t\tvm.GeomWavenumber = (2.0 * math.Pi * freqHz) / 457.84
+\t\t\tvm.GeomSealed = true
+\t\t\tvm.Vars["GEOM_CHI"] = float64(chi)
+\t\t\tvm.Vars["GEOM_K"] = vm.GeomWavenumber
+\t\t\tvm.StringVars["GEOM_TOPOLOGY"] = topo
+\t\t\tvm.StringVars["GEOM_SAMPLING"] = samp
 
 \t\tcase OpIoBusTx, OpIoGuard, OpWsEmit:
 \t\t\tpayload := strings.Join(inst.Args, " ")

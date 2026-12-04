@@ -127,6 +127,23 @@ export function ModuleGShaderPipelineCard({
         </div>
       </div>
 
+      {/* Universal Geometric Law Summary (GEOM_SEAL) */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50/60 px-3 py-2 text-[11px] text-emerald-950">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono">
+          <span className="font-sans font-semibold text-emerald-900">
+            Ley Geométrica (GEOM_SEAL):
+          </span>
+          <span>Topología={profile.geomSeal.topology} ({profile.geomSeal.schlafliSymbol})</span>
+          <span>χ={profile.geomSeal.eulerChi}</span>
+          <span>Muestreo={profile.geomSeal.sampling}</span>
+          <span>η_A₂={(profile.geomSeal.packingDensity * 100).toFixed(2)}%</span>
+          <span>k_Helmholtz={gpuSnapshot.geomWavenumberK.toFixed(3)}</span>
+        </div>
+        <span className="font-mono text-[10px] text-emerald-800">
+          {profile.geomSeal.singularityFreeFlow ? 'Flujo T² sin polos' : `Simetría ${profile.geomSeal.symmetryGroup}`}
+        </span>
+      </div>
+
       {/* Opcode Injectors Mapping Preview */}
       <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-mono">
         <span className="font-sans text-[11px] font-medium text-slate-600 mr-1">

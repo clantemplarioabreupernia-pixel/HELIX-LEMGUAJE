@@ -507,6 +507,11 @@ export function VmShellView({
                     {verification.symbolic.nemesisDecayProved && (
                       <span className="text-emerald-700">Némesis 0&lt;γ&lt;1 PROVED</span>
                     )}
+                    {verification.symbolic.geomSealVerified && (
+                      <span className="text-teal-700">
+                        {verification.symbolic.geomTopology} (χ={verification.symbolic.geomEulerChi}) · k={verification.symbolic.geomWavenumberK}
+                      </span>
+                    )}
                     <span className={verification.symbolic.quantumNormPreserved ? 'text-emerald-700' : 'text-red-700'}>
                       ||ψ||²=1 {verification.symbolic.quantumNormPreserved ? 'OK' : 'VIOLADO'}
                     </span>

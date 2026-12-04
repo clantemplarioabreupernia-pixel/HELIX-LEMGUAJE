@@ -27,6 +27,11 @@ import {
   stepPauliSoAPhysics,
   verifyBirkhoffVonNeumannNonDistributivity,
 } from './helixPhysics';
+import {
+  applyGeomSealToSoA,
+  evaluateGeomSeal,
+  GeomSealReport,
+} from './helixGeometry';
 
 export interface MemoryBlock {
   id: string;
@@ -139,6 +144,7 @@ export interface HelixVmState {
   weberSkippedFrames: number;
   weberRenderedFrames: number;
   nemesisTensionPeak: number;
+  geomSeal: GeomSealReport | null;
   stepCount: number;
   halted: boolean;
   logs: ExecutionLogEntry[];
@@ -240,6 +246,7 @@ BLOCH_ROT 0 1 0 1.5708 1    # Schrödinger unitario U(t) = exp(-iHt/ħ)
 BVN_LATTICE 1.5708 0 3.1416 q_nondist
 WEBER_GUARD 0.015 1.0 1.004 wf_render
 FILE_WRITE physics.hlx q_nondist
+GEOM_SEAL TORUS_T2 PHI_FIBONACCI 29EDO   # Epílogo geométrico universal (χ=0, φ, Helmholtz)
 ᚳᛏ                          # EXIT_OK`;
 
 export function createInitialVmState(
@@ -286,6 +293,7 @@ export function createInitialVmState(
     weberSkippedFrames: 0,
     weberRenderedFrames: 0,
     nemesisTensionPeak: 0,
+    geomSeal: null,
     stepCount: 0,
     halted: false,
     logs: [],
@@ -322,6 +330,8 @@ export function compileHelixScript(
       'ᛉᛣ': { opcode: 'BVN_LATTICE', glyphs: 'ᛉᛣ' },
       WEBER_GUARD: { opcode: 'WEBER_GUARD', glyphs: 'ᚹᛋ' },
       'ᚹᛋ': { opcode: 'WEBER_GUARD', glyphs: 'ᚹᛋ' },
+      GEOM_SEAL: { opcode: 'GEOM_SEAL', glyphs: 'ᛟᚹ' },
+      'ᛟᚹ': { opcode: 'GEOM_SEAL', glyphs: 'ᛟᚹ' },
     };
 
     const vocabMatch = byGlyphs.get(head) ?? byOpcode.get(head.toUpperCase());
@@ -581,7 +591,8 @@ export function verifyHelixProgram(
       op === 'NEMESIS_DECAY' ||
       op === 'BLOCH_ROT' ||
       op === 'BVN_LATTICE' ||
-      op === 'WEBER_GUARD';
+      op === 'WEBER_GUARD' ||
+      op === 'GEOM_SEAL';
 
     if (needsBoot && !seenBoot) {
       findings.push({
@@ -691,6 +702,7 @@ function opcodeBytecode(opcode: string): string {
     BLOCH_ROT: 'F3',
     BVN_LATTICE: 'F4',
     WEBER_GUARD: 'F5',
+    GEOM_SEAL: 'F6',
   };
   return table[opcode] ?? 'F0';
 }
@@ -1612,6 +1624,34 @@ export function stepHelixVmWithPc(
       return ok(
         `Weber-Fechner: ΔI/I=${(evalRes.deltaRatio * 100).toFixed(2)}% < ${(k * 100).toFixed(2)}% => ${evalRes.decision}.`,
       );
+    }
+
+    case 'GEOM_SEAL': {
+      const topologyRaw = inst.args[0] ?? 'TORUS_T2';
+      const samplingRaw = inst.args[1] ?? 'PHI_FIBONACCI';
+      const freqArg = inst.args[2] ?? '457.84';
+      const resolvedFreq =
+        freqArg.toUpperCase() === '29EDO'
+          ? 457.84
+          : Number.isFinite(resolveNumeric(freqArg, next.variables))
+            ? resolveNumeric(freqArg, next.variables)
+            : 457.84;
+      const report = evaluateGeomSeal(
+        topologyRaw,
+        samplingRaw,
+        resolvedFreq,
+        next.sceneNodes.length > 0 ? 2 : 1,
+      );
+      if (!report.valid) {
+        return fail(`SMT_GEOM_TOPOLOGY: ${report.reason}`);
+      }
+      next.geomSeal = report;
+      next.persistedRegisters['GEOM_SEAL'] =
+        `${report.topology}:${report.sampling}:chi=${report.eulerChi}:k=${report.wavenumberK}`;
+      if (next.soaBuffer) {
+        applyGeomSealToSoA(next.soaBuffer, report);
+      }
+      return ok(`Sello geométrico universal: ${report.reason}.`);
     }
 
     default:

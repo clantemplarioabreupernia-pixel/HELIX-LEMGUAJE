@@ -152,7 +152,17 @@ export function buildHelixDnaDocument(vocabulary: CompoundWord[]) {
           'TYPESTATE_UNINIT_VAR',
           'TYPESTATE_DOUBLE_FREE',
           'TYPESTATE_LOCKED_FREE',
+          'SMT_GEOM_TOPOLOGY',
         ],
+      },
+      geometricEpilogueLaw: {
+        instruction: 'GEOM_SEAL (ᛟᚹ) <TOPOLOGY> <SAMPLING> <FREQ_HZ|29EDO>',
+        topologies: ['TORUS_T2 (χ=0)', 'ICOSAHEDRON {3,5}', 'DODECAHEDRON {5,3}', 'OCTAHEDRON {3,4}', 'CUBE {4,3}', 'TETRAHEDRON {3,3}', 'A2_HEX'],
+        packingAndSampling: {
+          a2Density: 'π / (2√3) ≈ 0.9068997 (Thue-Tóth / Hales Voronoi)',
+          goldenAngleDeg: '360° · (1 - 1/φ) ≈ 137.507764° (Hurwitz / Fibonacci S²)',
+          helmholtzModes: 'J_m(k·r)·cos(m·θ) acoplado a frecuencias 29-EDO',
+        },
       },
     },
     layers: [

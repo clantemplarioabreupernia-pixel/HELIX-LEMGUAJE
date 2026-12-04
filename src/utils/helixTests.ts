@@ -96,6 +96,17 @@ import {
   summarizeGoOpcodeMapping,
 } from './helixGoScriptExporter';
 import {
+  A2_PACKING_DENSITY,
+  besselJ,
+  evaluateGeomSeal,
+  evaluateHelmholtzCymaticNode,
+  evaluateSchlafliEuler,
+  generateFibonacciSpherePoints,
+  generateHexLatticeA2,
+  GOLDEN_ANGLE_DEG,
+  GOLDEN_RATIO_PHI,
+} from './helixGeometry';
+import {
   CAUCHY_SPECTRAL_LINES_NM,
   computeCauchySpectralTriple,
   computeCurlNoise3D,
@@ -1301,6 +1312,75 @@ export function runHelixTestSuite(): TestCaseResult[] {
       structuredGo.includes('case OpBlochRot:') &&
       structuredGo.includes('strings.ToUpper(string(inst.Opcode))'),
     detail: `Catálogo=${HELIX_GO_OPCODE_DEFINITIONS.length} opcodes, Activas=${goMapSummary.uniqueTypedConstants.length} constantes tipadas, Líneas≈${goMapSummary.estimatedGoLines}`,
+  });
+
+  // 35. Ley Geométrica Universal (GEOM_SEAL / ᛟᚹ): A2 Voronoi, Schläfli-Euler, Fibonacci S², Bessel/Helmholtz, VM/SMT, Gramática, Módulo G y Go
+  const hexPts = generateHexLatticeA2(2, 1.0);
+  const fibPts = generateFibonacciSpherePoints(32, 1.0);
+  const fibAllUnitSphere = fibPts.every((p) => Math.abs(Math.hypot(p.x, p.y, p.z) - 1.0) < 1e-9);
+  const eulerTorus = evaluateSchlafliEuler('TORUS_T2', 2);
+  const eulerIco = evaluateSchlafliEuler('ICOSAHEDRON', 2);
+  const helmNode = evaluateHelmholtzCymaticNode(0.5, GOLDEN_ANGLE_DEG * (Math.PI / 180), 457.84, 3);
+  const besselZero = besselJ(0, 0);
+  const geomValidReport = evaluateGeomSeal('TORUS_T2', 'PHI_FIBONACCI', 457.84);
+  const geomBadReport = evaluateGeomSeal('TOPOLOGIA_INEXISTENTE', 'PHI_FIBONACCI', 457.84);
+
+  const geomProgram = `ᛇᚢ\nᛗᚦ root\nSOA_INIT 16\nCURL_STEP 0.016\nGEOM_SEAL ICOSAHEDRON PHI_FIBONACCI 457.84\nᚳᛏ`;
+  const geomCompiled = compileHelixScript(geomProgram, INITIAL_COMPOUND_VOCABULARY);
+  const geomVerified = verifyHelixProgram(geomCompiled);
+  const geomVm = runHelixProgram(geomCompiled);
+  const badGeomProgram = `ᛇᚢ\nGEOM_SEAL BAD_POLYTOPE PHI_FIBONACCI\nᚳᛏ`;
+  const badGeomCompiled = compileHelixScript(badGeomProgram, INITIAL_COMPOUND_VOCABULARY);
+  const badGeomVerified = verifyHelixProgram(badGeomCompiled);
+
+  const geomCell = DEFAULT_HELIX_CELLS.find((c) => c.fileName === 'geom_seal.hlx');
+  const dnaWithGeom = buildHelixDnaDocument(INITIAL_COMPOUND_VOCABULARY);
+  const maskAtGeomHead = computeTokenMaskVector(
+    createAutomatonContext(['ᛇᚢ', 'ᛗᚦ root'], ['GEOM_SEAL'], INITIAL_COMPOUND_VOCABULARY),
+    ['TORUS_T2', 'ICOSAHEDRON', 'BAD_TOPO'],
+    INITIAL_COMPOUND_VOCABULARY,
+    DEFAULT_HELIX_CELLS,
+  );
+  const profileWithGeom = mapProgramOpcodesToBiopixelProfile(geomCompiled);
+  const goWithGeom = generateStructuredGoScriptFile(geomCompiled);
+  const goZipWithGeom = buildHelixSiliconGoZip(geomProgram);
+  const goZipSmt = goZipWithGeom.files.find((f) => f.path === 'internal/verifier/smt.go')?.content ?? '';
+  const goZipVm = goZipWithGeom.files.find((f) => f.path === 'internal/vm/vm.go')?.content ?? '';
+
+  results.push({
+    id: 'universal-geometric-seal-law',
+    name: 'Ley Geométrica Universal (GEOM_SEAL / ᛟᚹ): A₂ (π/2√3), Schläfli-Euler χ, φ/S², Helmholtz J_m, SMT, Módulo G y Go',
+    passed:
+      Math.abs(GOLDEN_RATIO_PHI * GOLDEN_RATIO_PHI - GOLDEN_RATIO_PHI - 1) < 1e-12 &&
+      Math.abs(A2_PACKING_DENSITY - Math.PI / (2 * Math.sqrt(3))) < 1e-12 &&
+      hexPts.length === 19 &&
+      fibAllUnitSphere &&
+      eulerTorus.eulerChi === 0 &&
+      eulerIco.eulerChi === 2 &&
+      Math.abs(besselZero - 1.0) < 1e-10 &&
+      Number.isFinite(helmNode.amplitude) &&
+      geomValidReport.valid &&
+      !geomBadReport.valid &&
+      geomVerified.status === 'VERIFICADO' &&
+      geomVerified.symbolic?.geomSealVerified === true &&
+      geomVerified.symbolic?.geomEulerChi === 2 &&
+      geomVm.finalState.geomSeal?.topology === 'ICOSAHEDRON' &&
+      badGeomVerified.status === 'RECHAZADO' &&
+      badGeomVerified.symbolic?.findings.some((f) => f.rule === 'SMT_GEOM_TOPOLOGY') === true &&
+      geomCell?.glyphs === 'ᛟᚹ' &&
+      Boolean(dnaWithGeom.axioms.geometricEpilogueLaw) &&
+      maskAtGeomHead.state.phase === 'ARG_GEOM_TOPOLOGY' &&
+      maskAtGeomHead.decisions.find((d) => d.token === 'TORUS_T2')?.allowed === true &&
+      maskAtGeomHead.decisions.find((d) => d.token === 'BAD_TOPO')?.allowed === false &&
+      profileWithGeom.geomSeal.topology === 'ICOSAHEDRON' &&
+      HELIX_NS_KV_SIM_FRAGMENT_SHADER.includes('uGeomMode') &&
+      HELIX_NS_KV_SIM_FRAGMENT_SHADER.includes('wrapGeomUv') &&
+      HELIX_MESH_KV_DEFORM_VERTEX_CHUNK.includes('vHelixGeomNode') &&
+      resolveGoOpcodeConstName('GEOM_SEAL') === 'OpGeomSeal' &&
+      goWithGeom.includes('case OpGeomSeal:') &&
+      goZipSmt.includes('SMT_GEOM_TOPOLOGY') &&
+      goZipVm.includes('case "GEOM_SEAL":'),
+    detail: `φ²-φ-1=0, η_A2=${(A2_PACKING_DENSITY * 100).toFixed(2)}%, χ(T²)=${eulerTorus.eulerChi}/χ(Ico)=${eulerIco.eulerChi}, k=${geomValidReport.wavenumberK}, rechazoSMT=${badGeomVerified.status}, OpGeomSeal=OK`,
   });
 
   return results;

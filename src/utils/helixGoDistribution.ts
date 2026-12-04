@@ -655,6 +655,11 @@ type VerificationReport struct {
 \tSoACapacityCells   int               \`json:"soa_capacity_cells"\`
 \tNemesisProved      bool              \`json:"nemesis_proved"\`
 \tQuantumNormOK      bool              \`json:"quantum_norm_ok"\`
+\tGeomSealVerified   bool              \`json:"geom_seal_verified"\`
+\tGeomTopology       string            \`json:"geom_topology"\`
+\tGeomSampling       string            \`json:"geom_sampling"\`
+\tGeomEulerChi       int               \`json:"geom_euler_chi"\`
+\tGeomWavenumberK    float64           \`json:"geom_wavenumber_k"\`
 \tPCCSha256          string            \`json:"pcc_sha256"\`
 \tSMTLib2            string            \`json:"smt_lib2"\`
 \tExternalZ3Result   string            \`json:"external_z3_result"\`
@@ -702,6 +707,11 @@ func VerifyProgram(script string) VerificationReport {
 \tsoaCells := 0
 \tnemesisProved := false
 \tquantumOK := true
+\tgeomSealVerified := false
+\tgeomTopology := "TORUS_T2"
+\tgeomSampling := "PHI_FIBONACCI"
+\tgeomEulerChi := 0
+\tgeomK := 6.2832
 
 \tlines := strings.Split(script, "\\n")
 \tnonEmpty := 0
@@ -925,6 +935,44 @@ func VerifyProgram(script string) VerificationReport {
 \t\t\t\t\t})
 \t\t\t\t}
 \t\t\t}
+\t\tcase "GEOM_SEAL":
+\t\t\ttopo := "TORUS_T2"
+\t\t\tsamp := "PHI_FIBONACCI"
+\t\t\tif len(args) >= 1 && args[0] != "" {
+\t\t\t\ttopo = strings.ToUpper(args[0])
+\t\t\t}
+\t\t\tif len(args) >= 2 && args[1] != "" {
+\t\t\t\tsamp = strings.ToUpper(args[1])
+\t\t\t}
+\t\t\ttopoValid := true
+\t\t\tchi := 2
+\t\t\tswitch topo {
+\t\t\tcase "TORUS_T2":
+\t\t\t\tchi = 0
+\t\t\tcase "A2_HEX":
+\t\t\t\tchi = 1
+\t\t\tcase "ICOSAHEDRON", "DODECAHEDRON", "OCTAHEDRON", "CUBE", "TETRAHEDRON":
+\t\t\t\tchi = 2
+\t\t\tdefault:
+\t\t\t\ttopoValid = false
+\t\t\t}
+\t\t\tsampValid := samp == "PHI_FIBONACCI" || samp == "A2_HEX_VORONOI" || samp == "SCHLAFLI_GEODESIC"
+\t\t\tif !topoValid || !sampValid {
+\t\t\t\tfindings = append(findings, Finding{
+\t\t\t\t\tLine: lineNum, Severity: "ERROR", Rule: "SMT_GEOM_TOPOLOGY",
+\t\t\t\t\tDetail: fmt.Sprintf("Topología o muestreo geométrico inválido en GEOM_SEAL (%s / %s)", topo, samp),
+\t\t\t\t})
+\t\t\t} else {
+\t\t\t\tgeomSealVerified = true
+\t\t\t\tgeomTopology = topo
+\t\t\t\tgeomSampling = samp
+\t\t\t\tgeomEulerChi = chi
+\t\t\t\tif len(args) >= 3 && strings.ToUpper(args[2]) != "29EDO" {
+\t\t\t\t\tif hz, err := strconv.ParseFloat(args[2], 64); err == nil && hz > 0 {
+\t\t\t\t\t\tgeomK = (2.0 * 3.141592653589793 * hz) / 457.84
+\t\t\t\t\t}
+\t\t\t\t}
+\t\t\t}
 \t\tcase "FILE_WRITE", "FILE_READ", "FILE_DEL":
 \t\t\tif len(args) >= 1 && (strings.Contains(args[0], "..") || strings.HasPrefix(args[0], "/")) {
 \t\t\t\tfindings = append(findings, Finding{
@@ -983,6 +1031,11 @@ func VerifyProgram(script string) VerificationReport {
 \t\tSoACapacityCells:  soaCells,
 \t\tNemesisProved:     nemesisProved,
 \t\tQuantumNormOK:     quantumOK,
+\t\tGeomSealVerified:  geomSealVerified,
+\t\tGeomTopology:      geomTopology,
+\t\tGeomSampling:      geomSampling,
+\t\tGeomEulerChi:      geomEulerChi,
+\t\tGeomWavenumberK:   geomK,
 \t\tPCCSha256:         hex.EncodeToString(sum[:]),
 \t\tSMTLib2:           smt2,
 \t\tExternalZ3Result:  externalZ3,
@@ -1059,6 +1112,8 @@ func normalizeGlyphOp(raw string) string {
 \t\treturn "FILE_READ"
 \tcase "ᚳᛏ":
 \t\treturn "SYS_OK"
+\tcase "ᛟᚹ":
+\t\treturn "GEOM_SEAL"
 \tdefault:
 \t\treturn raw
 \t}
@@ -1116,6 +1171,11 @@ type VM struct {
 \tLastCauchyG      float64               \`json:"cauchy_n_green"\`
 \tLastCauchyB      float64               \`json:"cauchy_n_blue"\`
 \tLastTension      float64               \`json:"last_tension"\`
+\tGeomTopology     string                \`json:"geom_topology"\`
+\tGeomSampling     string                \`json:"geom_sampling"\`
+\tGeomEulerChi     int                   \`json:"geom_euler_chi"\`
+\tGeomWavenumberK  float64               \`json:"geom_wavenumber_k"\`
+\tGeomSealed       bool                  \`json:"geom_sealed"\`
 \tTrace            []TraceEntry          \`json:"trace"\`
 \tfunctions        map[string]fnDef
 }
@@ -1135,16 +1195,19 @@ type parsedInst struct {
 // New crea una instancia limpia de la VM de silicio HELIX.
 func New(cfg Config) *VM {
 \treturn &VM{
-\t\tConfig:       cfg,
-\t\tHeapCapBytes: 1024,
-\t\tVariables:    make(map[string]float64),
-\t\tArrays:       make(map[string][]float64),
-\t\tFiles:        make(map[string]string),
-\t\tBloch:        silicon.NewBlochState(math.Pi/4, 0),
-\t\tLastCauchyR:  silicon.CauchyIndex(700.0),
-\t\tLastCauchyG:  silicon.CauchyIndex(546.1),
-\t\tLastCauchyB:  silicon.CauchyIndex(435.8),
-\t\tfunctions:    make(map[string]fnDef),
+\t\tConfig:          cfg,
+\t\tHeapCapBytes:    1024,
+\t\tVariables:       make(map[string]float64),
+\t\tArrays:          make(map[string][]float64),
+\t\tFiles:           make(map[string]string),
+\t\tBloch:           silicon.NewBlochState(math.Pi/4, 0),
+\t\tLastCauchyR:     silicon.CauchyIndex(700.0),
+\t\tLastCauchyG:     silicon.CauchyIndex(546.1),
+\t\tLastCauchyB:     silicon.CauchyIndex(435.8),
+\t\tGeomTopology:    "TORUS_T2",
+\t\tGeomSampling:    "PHI_FIBONACCI",
+\t\tGeomWavenumberK: 2.0 * math.Pi,
+\t\tfunctions:       make(map[string]fnDef),
 \t}
 }
 
@@ -1422,6 +1485,37 @@ func (v *VM) execSlice(insts []parsedInst, depth int) error {
 \t\t\t\tv.Variables["wf_render"] = 1
 \t\t\t}
 \t\t\tv.log(stepCounter, ins, "OK", fmt.Sprintf("Weber-Fechner ΔI/I=%.4f -> %s", ratio, dec))
+\t\tcase "GEOM_SEAL":
+\t\t\ttopo := "TORUS_T2"
+\t\t\tsamp := "PHI_FIBONACCI"
+\t\t\tfreqHz := 457.84
+\t\t\tif len(ins.args) >= 1 && ins.args[0] != "" {
+\t\t\t\ttopo = strings.ToUpper(ins.args[0])
+\t\t\t}
+\t\t\tif len(ins.args) >= 2 && ins.args[1] != "" {
+\t\t\t\tsamp = strings.ToUpper(ins.args[1])
+\t\t\t}
+\t\t\tif len(ins.args) >= 3 && strings.ToUpper(ins.args[2]) != "29EDO" {
+\t\t\t\tfreqHz = v.evalArg(ins.args[2])
+\t\t\t\tif freqHz <= 0 {
+\t\t\t\t\tfreqHz = 457.84
+\t\t\t\t}
+\t\t\t}
+\t\t\tchi := 2
+\t\t\tswitch topo {
+\t\t\tcase "TORUS_T2":
+\t\t\t\tchi = 0
+\t\t\tcase "A2_HEX":
+\t\t\t\tchi = 1
+\t\t\t}
+\t\t\tv.GeomTopology = topo
+\t\t\tv.GeomSampling = samp
+\t\t\tv.GeomEulerChi = chi
+\t\t\tv.GeomWavenumberK = (2.0 * math.Pi * freqHz) / 457.84
+\t\t\tv.GeomSealed = true
+\t\t\tv.Variables["geom_chi"] = float64(chi)
+\t\t\tv.Variables["geom_k"] = v.GeomWavenumberK
+\t\t\tv.log(stepCounter, ins, "OK", fmt.Sprintf("Sello Geométrico %s / %s χ=%d k=%.4f", topo, samp, chi, v.GeomWavenumberK))
 \t\tcase "FILE_WRITE":
 \t\t\tif len(ins.args) >= 2 {
 \t\t\t\trel := ins.args[0]
@@ -1561,6 +1655,8 @@ func normalizeOp(raw string) string {
 \t\treturn "FILE_READ"
 \tcase "ᚳᛏ":
 \t\treturn "SYS_OK"
+\tcase "ᛟᚹ":
+\t\treturn "GEOM_SEAL"
 \tdefault:
 \t\treturn raw
 \t}
@@ -1588,6 +1684,7 @@ BLOCH_ROT 0 1 0 1.5707963
 BVN_LATTICE
 WEBER_GUARD 0.015 1.0 1.004
 FILE_WRITE physics.hlx 1
+GEOM_SEAL TORUS_T2 PHI_FIBONACCI 29EDO
 ᚳᛏ\`
 
 \tmachine := New(Config{RootDir: t.TempDir(), NativeDiskIO: true})
@@ -1597,6 +1694,9 @@ FILE_WRITE physics.hlx 1
 \t}
 \tif rep.SymbolicStatus != "PROVED_SAFE" {
 \t\tt.Fatalf("se esperaba PROVED_SAFE, obtenido %s", rep.SymbolicStatus)
+\t}
+\tif !rep.GeomSealVerified || !machine.GeomSealed || machine.GeomEulerChi != 0 {
+\t\tt.Fatalf("sello geometrico T2 no verificado: rep=%v sealed=%v chi=%d", rep.GeomSealVerified, machine.GeomSealed, machine.GeomEulerChi)
 \t}
 \tif machine.Arena == nil || machine.Arena.BackingBytes != 448 {
 \t\tt.Fatalf("arena Pauli-SoA esperada 448 B (16x28B), obtenido %+v", machine.Arena)
@@ -1619,6 +1719,7 @@ func TestVerifierRejectsUnsafePrograms(t *testing.T) {
 \t\t"ᛇᚢ\\nSOA_INIT 1024\\nᚳᛏ",
 \t\t"ᛇᚢ\\nNEMESIS_DECAY 1.5\\nᚳᛏ",
 \t\t"ᛇᚢ\\nBLOCH_ROT 0 0 0 1.0\\nᚳᛏ",
+\t\t"ᛇᚢ\\nGEOM_SEAL TOPO_IMPOSIBLE PHI_FIBONACCI\\nᚳᛏ",
 \t\t"ᛇᚢ\\nLOOP 250\\nSET x 1\\nEND\\nᚳᛏ",
 \t\t"ᛇᚢ\\nFILE_READ ../etc/passwd\\nᚳᛏ",
 \t}
@@ -1734,6 +1835,7 @@ NEMESIS_DECAY 0.08
 BLOCH_ROT 0 1 0 1.5707963
 BVN_LATTICE
 WEBER_GUARD 0.015 1.0 1.004
+GEOM_SEAL TORUS_T2 PHI_FIBONACCI 29EDO
 ᚳᛏ\`
 
 \tcase strings.Contains(low, "cuant") || strings.Contains(low, "quantum") || strings.Contains(low, "bloch") || strings.Contains(low, "schrodinger"):
@@ -1799,6 +1901,7 @@ CALL suma a b
 SOA_INIT 8
 NEMESIS_DECAY 0.08
 WEBER_GUARD 0.015 1.0 1.004
+GEOM_SEAL TORUS_T2 PHI_FIBONACCI 29EDO
 ᚳᛏ\`
 \t\t}
 \t}
@@ -2211,6 +2314,7 @@ CURL_STEP 0.016
 NEMESIS_DECAY 0.08
 BLOCH_ROT 0 1 0 1.5707963
 WEBER_GUARD 0.015 1.0 1.004
+GEOM_SEAL TORUS_T2 PHI_FIBONACCI 29EDO
 ᚳᛏ</textarea>
     <button onclick="doVerify()">Auditar (Guardrail IA Web)</button>
     <button onclick="doExec()" style="background:#047857">Ejecutar en PC</button>

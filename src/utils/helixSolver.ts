@@ -8,6 +8,7 @@ import {
   projectorFromBlochAngle,
   verifyBirkhoffVonNeumannNonDistributivity,
 } from './helixPhysics';
+import { evaluateGeomSeal } from './helixGeometry';
 
 export interface IntervalBound {
   min: number;
@@ -33,6 +34,7 @@ export interface SolverFinding {
     | 'SMT_RECURSION_DEPTH'
     | 'SMT_PHYSICS_STABILITY'
     | 'SMT_QUANTUM_UNITARY'
+    | 'SMT_GEOM_TOPOLOGY'
     | 'TYPESTATE_DOUBLE_FREE'
     | 'TYPESTATE_LOCKED_FREE'
     | 'TYPESTATE_UNINIT_VAR';
@@ -85,6 +87,11 @@ export interface SymbolicReport {
   quantumNormPreserved: boolean;
   nemesisDecayProved: boolean;
   soaCapacityCells: number;
+  geomSealVerified: boolean;
+  geomEulerChi: number | null;
+  geomTopology: string | null;
+  geomSampling: string | null;
+  geomWavenumberK: number | null;
 }
 
 interface SymbolicBlock {
@@ -489,6 +496,11 @@ export function solveHelixConstraints(
   let quantumNormPreserved = true;
   let nemesisDecayProved = false;
   let soaCapacityCells = 0;
+  let geomSealVerified = false;
+  let geomEulerChi: number | null = null;
+  let geomTopology: string | null = null;
+  let geomSampling: string | null = null;
+  let geomWavenumberK: number | null = null;
   const MAX_ANALYSIS_STEPS = 500;
 
   const pushUniqueFinding = (f: SolverFinding) => {
@@ -1348,6 +1360,41 @@ export function solveHelixConstraints(
         continue;
       }
 
+      if (op === 'GEOM_SEAL') {
+        const topologyRaw = inst.args[0] ?? 'TORUS_T2';
+        const samplingRaw = inst.args[1] ?? 'PHI_FIBONACCI';
+        const freqArg = inst.args[2] ?? '457.84';
+        const freqB =
+          freqArg.toUpperCase() === '29EDO'
+            ? { min: 457.84, max: 457.84 }
+            : resolveInterval(freqArg, cur);
+        const effHz = Number.isFinite(freqB.min) && freqB.min > 0 ? freqB.min : 457.84;
+        const report = evaluateGeomSeal(
+          topologyRaw,
+          samplingRaw,
+          effHz,
+          cur.meshNodeIds.length > 0 ? 2 : 1,
+        );
+        if (!report.valid) {
+          geomSealVerified = false;
+          pushUniqueFinding({
+            lineNumber: inst.lineNumber,
+            severity: 'ERROR',
+            rule: 'SMT_GEOM_TOPOLOGY',
+            detail: `GEOM_SEAL rechazado: ${report.reason}`,
+          });
+        } else {
+          geomSealVerified = true;
+          geomEulerChi = report.eulerChi;
+          geomTopology = report.topology;
+          geomSampling = report.sampling;
+          geomWavenumberK = report.wavenumberK;
+          dischargedRuntimeChecks++;
+        }
+        pc++;
+        continue;
+      }
+
       if (op === 'LOOP') {
         const endPc = inst.endPc ?? endExclusive - 1;
         const countI = resolveInterval(inst.args[0], cur);
@@ -1611,5 +1658,10 @@ export function solveHelixConstraints(
     quantumNormPreserved,
     nemesisDecayProved,
     soaCapacityCells,
+    geomSealVerified,
+    geomEulerChi,
+    geomTopology,
+    geomSampling,
+    geomWavenumberK,
   };
 }

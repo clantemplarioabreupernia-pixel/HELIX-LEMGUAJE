@@ -652,6 +652,21 @@ export const DEFAULT_HELIX_CELLS: HelixCell[] = [
     },
   }),
   makeSignedCell({
+    id: 'geom_seal',
+    fileName: 'geom_seal.hlx',
+    glyphs: 'ᛟᚹ',
+    opcode: 'GEOM_SEAL',
+    description: 'Epílogo geométrico universal: verifica invariante Euler χ=V-E+F, muestreo áureo φ / red hexagonal A₂ y nodos Helmholtz.',
+    imports: { go: ['fmt'] },
+    decls: {},
+    codeBlocks: {
+      go: 'fmt.Println("[L{{LINE}}] {{GLYPHS}} GEOM_SEAL topo={{ARG0}} muestreo={{ARG1}} cym={{ARG2}}")',
+      glsl: 'accum += {{COLOR_VEC3}} * 0.04;',
+      js: 'hlxState.trace.push("L{{LINE}} GEOM_SEAL {{ARG0}} {{ARG1}}");',
+      html: '<li data-cell="geom_seal.hlx" style="border-left:4px solid {{COLOR_HEX}}"><strong>{{GLYPHS}} GEOM_SEAL</strong><span>{{ARG0}} · {{ARG1}}</span></li>',
+    },
+  }),
+  makeSignedCell({
     id: 'exit_ok',
     fileName: 'exit_ok.hlx',
     glyphs: 'ᚳᛏ',

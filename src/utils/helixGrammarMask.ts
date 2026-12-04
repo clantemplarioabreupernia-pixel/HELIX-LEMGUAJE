@@ -4,6 +4,7 @@ import { resolveInstructionToBasisRunes } from './helixEngine';
 import { checkDenominatorInP33 } from './rationalP33';
 import { solveHelixConstraints, IntervalBound } from './helixSolver';
 import { compileHelixScript } from './helixVm';
+import { VALID_GEOM_SAMPLINGS, VALID_GEOM_TOPOLOGIES } from './helixGeometry';
 
 export const AUTOMATON_BOS = '<BOS>';
 export const AUTOMATON_EOL = '\n';
@@ -31,6 +32,8 @@ export type GrammarPhase =
   | 'ARG_SOA_CELLS'
   | 'ARG_UNIT_OPEN'
   | 'ARG_NONNEG_DT'
+  | 'ARG_GEOM_TOPOLOGY'
+  | 'ARG_GEOM_SAMPLING'
   | 'LINE_END_ONLY';
 
 export interface AutomatonState {
@@ -118,6 +121,7 @@ const RESERVED_HEAD_OPCODES = new Set([
   'BLOCH_ROT',
   'BVN_LATTICE',
   'WEBER_GUARD',
+  'GEOM_SEAL',
 ]);
 
 const RELATIONAL_OPS = new Set(['==', '!=', '>', '<', '>=', '<=']);
@@ -154,6 +158,7 @@ function normalizeHeadOpcode(
   if (head === 'ᛒᚣ') return 'BLOCH_ROT';
   if (head === 'ᛉᛣ') return 'BVN_LATTICE';
   if (head === 'ᚹᛋ') return 'WEBER_GUARD';
+  if (head === 'ᛟᚹ') return 'GEOM_SEAL';
   return upper;
 }
 
@@ -310,6 +315,12 @@ function computeNextPhase(
       if (argCount === 0) return 'ARG_UNIT_OPEN';
       if (argCount < 3) return 'ARG_VALUE_OR_VAR';
       if (argCount === 3) return 'ARG_IDENTIFIER';
+      return 'LINE_END_ONLY';
+
+    case 'GEOM_SEAL':
+      if (argCount === 0) return 'ARG_GEOM_TOPOLOGY';
+      if (argCount === 1) return 'ARG_GEOM_SAMPLING';
+      if (argCount === 2) return 'ARG_VALUE_OR_VAR';
       return 'LINE_END_ONLY';
 
     default:
@@ -984,6 +995,30 @@ export function evaluateTokenAgainstAutomaton(
         rule: 'SMT_PHYSICS_STABILITY',
         reason: `Paso dt=${tok} fuera de (0, 1] estable.`,
       };
+    }
+
+    case 'ARG_GEOM_TOPOLOGY': {
+      const upper = tok.toUpperCase();
+      return VALID_GEOM_TOPOLOGIES.has(upper)
+        ? { token: tok, allowed: true }
+        : {
+            token: tok,
+            allowed: false,
+            rule: 'SMT_GEOM_TOPOLOGY',
+            reason: `Topología "${tok}" inválida; se requiere TORUS_T2, ICOSAHEDRON, DODECAHEDRON, OCTAHEDRON, CUBE, TETRAHEDRON o A2_HEX.`,
+          };
+    }
+
+    case 'ARG_GEOM_SAMPLING': {
+      const upper = tok.toUpperCase();
+      return VALID_GEOM_SAMPLINGS.has(upper)
+        ? { token: tok, allowed: true }
+        : {
+            token: tok,
+            allowed: false,
+            rule: 'SMT_GEOM_TOPOLOGY',
+            reason: `Muestreo "${tok}" inválido; use PHI_FIBONACCI, A2_HEX_VORONOI o SCHLAFLI_GEODESIC.`,
+          };
     }
 
     default:

@@ -45,6 +45,9 @@ uniform float uKvDampingEta;
 uniform float uNemesisGamma;
 uniform float uOpcodeImpulse;
 uniform float uOpcodeCount;
+uniform float uGeomMode;
+uniform float uGeomWavenumberK;
+uniform float uGeomPhiWeight;
 
 varying vec2 vSimUv;
 
@@ -66,12 +69,21 @@ vec4 packFluid(vec2 vel, float strain, float vort) {
   ), 0.0, 1.0);
 }
 
+vec2 wrapGeomUv(vec2 uv) {
+  // Topología T² (χ=0): sin polos ni fronteras absorbentes en ambos ejes
+  if (uGeomMode >= 0.5) {
+    return vec2(fract(uv.x), fract(uv.y));
+  }
+  return vec2(fract(uv.x), clamp(uv.y, 0.0, 1.0));
+}
+
 vec2 curlForce2D(vec2 uv, float t) {
   float e = 0.012;
-  float pU = sin((uv.y + e) * 12.566 + t * 1.6) * cos(uv.x * 9.424 - t * 0.9);
-  float pD = sin((uv.y - e) * 12.566 + t * 1.6) * cos(uv.x * 9.424 - t * 0.9);
-  float pR = sin(uv.y * 12.566 + t * 1.6) * cos((uv.x + e) * 9.424 - t * 0.9);
-  float pL = sin(uv.y * 12.566 + t * 1.6) * cos((uv.x - e) * 9.424 - t * 0.9);
+  float kWave = max(3.14159, uGeomWavenumberK * 1.85);
+  float pU = sin((uv.y + e) * 12.566 + t * 1.6) * cos(uv.x * kWave - t * 0.9);
+  float pD = sin((uv.y - e) * 12.566 + t * 1.6) * cos(uv.x * kWave - t * 0.9);
+  float pR = sin(uv.y * 12.566 + t * 1.6) * cos((uv.x + e) * kWave - t * 0.9);
+  float pL = sin(uv.y * 12.566 + t * 1.6) * cos((uv.x - e) * kWave - t * 0.9);
   float dPsiDy = (pU - pD) / (2.0 * e);
   float dPsiDx = (pR - pL) / (2.0 * e);
   return vec2(dPsiDy, -dPsiDx) * 0.085;
@@ -81,22 +93,26 @@ void main() {
   float dt = clamp(uFluidDt, 0.001, 0.033);
 
   vec4 c = unpackFluid(texture2D(tPrevState, vSimUv));
-  vec4 l = unpackFluid(texture2D(tPrevState, vec2(fract(vSimUv.x - uTexelSize.x), vSimUv.y)));
-  vec4 r = unpackFluid(texture2D(tPrevState, vec2(fract(vSimUv.x + uTexelSize.x), vSimUv.y)));
-  vec4 u = unpackFluid(texture2D(tPrevState, vec2(vSimUv.x, min(1.0, vSimUv.y + uTexelSize.y))));
-  vec4 d = unpackFluid(texture2D(tPrevState, vec2(vSimUv.x, max(0.0, vSimUv.y - uTexelSize.y))));
+  vec4 l = unpackFluid(texture2D(tPrevState, wrapGeomUv(vSimUv + vec2(-uTexelSize.x, 0.0))));
+  vec4 r = unpackFluid(texture2D(tPrevState, wrapGeomUv(vSimUv + vec2(uTexelSize.x, 0.0))));
+  vec4 u = unpackFluid(texture2D(tPrevState, wrapGeomUv(vSimUv + vec2(0.0, uTexelSize.y))));
+  vec4 d = unpackFluid(texture2D(tPrevState, wrapGeomUv(vSimUv + vec2(0.0, -uTexelSize.y))));
 
-  // Advección semi-Lagrangiana -(u·∇)u
-  vec2 backUv = vec2(
-    fract(vSimUv.x - c.x * dt * 0.16),
-    clamp(vSimUv.y - c.y * dt * 0.16, 0.0, 1.0)
-  );
+  // Laplaciano isotrópico A₂ hexagonal (6 vecinos) para eliminar sesgo cartesiano
+  vec4 hNE = unpackFluid(texture2D(tPrevState, wrapGeomUv(vSimUv + vec2(0.5 * uTexelSize.x, 0.8660254 * uTexelSize.y))));
+  vec4 hNW = unpackFluid(texture2D(tPrevState, wrapGeomUv(vSimUv + vec2(-0.5 * uTexelSize.x, 0.8660254 * uTexelSize.y))));
+  vec4 hSE = unpackFluid(texture2D(tPrevState, wrapGeomUv(vSimUv + vec2(0.5 * uTexelSize.x, -0.8660254 * uTexelSize.y))));
+  vec4 hSW = unpackFluid(texture2D(tPrevState, wrapGeomUv(vSimUv + vec2(-0.5 * uTexelSize.x, -0.8660254 * uTexelSize.y))));
+
+  // Advección semi-Lagrangiana -(u·∇)u sobre variedad toroidal T²
+  vec2 backUv = wrapGeomUv(vSimUv - c.xy * dt * 0.16);
   vec4 adv = unpackFluid(texture2D(tPrevState, backUv));
 
-  // Difusión viscosa Laplaciana ν∇²u
-  vec2 lapVel = (l.xy + r.xy + u.xy + d.xy - 4.0 * c.xy);
+  vec2 lapCartesian = (l.xy + r.xy + u.xy + d.xy - 4.0 * c.xy);
+  vec2 lapHexA2 = ((l.xy + r.xy + hNE.xy + hNW.xy + hSE.xy + hSW.xy) / 6.0 - c.xy) * 4.0;
+  vec2 lapVel = mix(lapCartesian, lapHexA2, step(1.5, uGeomMode));
 
-  // Acumular forzamiento de los opcodes activos codificados en tOpcodeField (32 texels)
+  // Acumular forzamiento de opcodes activos codificados en tOpcodeField (32 texels)
   vec2 opcodeSwirlForce = vec2(0.0);
   float opcodeTargetStress = 0.0;
   for (int i = 0; i < 32; i++) {
@@ -108,11 +124,15 @@ void main() {
 
     float du = abs(vSimUv.x - opCenter.x);
     du = min(du, 1.0 - du);
-    float dv = vSimUv.y - opCenter.y;
+    float dv = abs(vSimUv.y - opCenter.y);
+    if (uGeomMode >= 0.5) dv = min(dv, 1.0 - dv);
     float distSq = du * du * 14.0 + dv * dv * 9.0;
     float kernel = exp(-distSq * 3.8);
 
-    float wave = 0.6 + 0.4 * sin(uFluidTime * (2.2 + float(i) * 0.35));
+    // Modulación nodal de Helmholtz J_0(k·r) acoplada al ángulo áureo φ
+    float rDist = sqrt(du * du + dv * dv);
+    float helmMode = cos(rDist * max(2.0, uGeomWavenumberK) * uGeomPhiWeight);
+    float wave = 0.55 + 0.45 * sin(uFluidTime * (2.2 + float(i) * 0.35) + helmMode);
     vec2 tangent = normalize(vec2(-dv, du + 0.001));
     opcodeSwirlForce += tangent * opSignedWeight * kernel * wave;
     opcodeTargetStress += opTargetStrain * abs(opSignedWeight) * kernel * wave;
@@ -151,18 +171,23 @@ uniform float uHelixTension;
 uniform float uHelixCurlGain;
 uniform float uHelixCymaticHz;
 uniform float uHelixQuantumPhase;
+uniform float uGeomMode;
+uniform float uGeomWavenumberK;
+uniform float uGeomPhiWeight;
 varying vec3 vHelixWorldPos;
 varying vec3 vHelixWorldNormal;
 varying float vHelixCurlEnergy;
 varying float vHelixKvStrain;
 varying float vHelixFluidVort;
+varying float vHelixGeomNode;
 `;
 
 export const HELIX_MESH_KV_DEFORM_VERTEX_CHUNK = `
 #include <begin_vertex>
+float hAzimuth = atan(position.z, position.x);
 vec2 hUvSample = vec2(
-  fract(atan(position.z, position.x) / 6.2831853 + 0.5),
-  clamp(position.y * 0.45 + 0.25, 0.02, 0.98)
+  fract(hAzimuth / 6.2831853 + 0.5),
+  uGeomMode >= 0.5 ? fract(position.y * 0.45 + 0.5) : clamp(position.y * 0.45 + 0.25, 0.02, 0.98)
 );
 vec4 hFluidEnc = texture2D(tFluidState, hUvSample);
 vec2 hFluidVel = (hFluidEnc.rg - 0.5) * 4.0;
@@ -175,16 +200,23 @@ vec3 hCurl = vec3(
   cos(transformed.z * hFreq - uFluidTime * 2.1) - sin(transformed.x * hFreq + uFluidTime * 2.3),
   cos(transformed.x * hFreq + uFluidTime * 1.8) - sin(transformed.y * hFreq - uFluidTime * 2.6)
 );
+// Modo propio de Helmholtz / Bessel J_3(k·r)·cos(3θ) modulado por proporción áurea φ
+float hRadial = length(position.xz);
+float hHelmholtzNode = cos(hRadial * max(1.5, uGeomWavenumberK) - uFluidTime * 1.2) * cos(3.0 * hAzimuth + uGeomPhiWeight);
+float hGeomGain = step(0.5, uGeomMode);
+
 vec3 hTangent = normalize(cross(vec3(0.0, 1.0, 0.0), objectNormal + vec3(0.0001, 0.0, 0.0)));
 float hTensionScale = clamp(0.32 + uHelixTension * 0.72, 0.15, 1.65);
 
 transformed += objectNormal * (hKvStrain * 0.085 * uMeshDeformGain * hTensionScale);
+transformed += objectNormal * (hHelmholtzNode * 0.014 * uMeshDeformGain * hGeomGain);
 transformed += hTangent * (hFluidVel.x * 0.042 * uMeshDeformGain * hTensionScale);
 transformed.y += hFluidVel.y * 0.032 * uMeshDeformGain * hTensionScale;
 transformed += hCurl * (0.016 * clamp(uHelixCurlGain, 0.1, 1.8) * clamp(uHelixTension, 0.0, 1.5));
 
 vHelixKvStrain = hKvStrain;
 vHelixFluidVort = hFluidVort;
+vHelixGeomNode = hHelmholtzNode * hGeomGain;
 vHelixCurlEnergy = clamp(abs(hKvStrain) * 0.75 + abs(hFluidVort) * 0.45 + uHelixTension * 0.35, 0.0, 1.0);
 vec4 hWorldPos = modelMatrix * vec4(transformed, 1.0);
 vHelixWorldPos = hWorldPos.xyz;
@@ -193,8 +225,8 @@ vHelixWorldNormal = normalize(mat3(modelMatrix) * objectNormal);
 
 /**
  * Pass 2 (Fragment Shader Óptico-Reológico):
- * Combina dispersión cromática de Cauchy (700/546.1/435.8 nm), SSS, glasmorfismo Fresnel
- * y mapa térmico de vorticidad Navier-Stokes / tensión Kelvin-Voigt en el silicio GPU.
+ * Combina dispersión cromática de Cauchy (700/546.1/435.8 nm), SSS, glasmorfismo Fresnel,
+ * interferencia nodal Helmholtz y mapa térmico de vorticidad Navier-Stokes / Kelvin-Voigt.
  */
 export const HELIX_MESH_KV_DEFORM_FRAGMENT_PARS = `
 uniform float uHelixTension;
@@ -207,6 +239,7 @@ varying vec3 vHelixWorldNormal;
 varying float vHelixCurlEnergy;
 varying float vHelixKvStrain;
 varying float vHelixFluidVort;
+varying float vHelixGeomNode;
 `;
 
 export const HELIX_MESH_KV_DEFORM_FRAGMENT_CHUNK = `
@@ -227,9 +260,11 @@ vec3 hKvTint = mix(
   smoothstep(-0.45, 0.45, vHelixKvStrain)
 );
 float hVortGlow = clamp(abs(vHelixFluidVort) * 0.42, 0.0, 0.55);
+float hNodalLine = 1.0 - smoothstep(0.0, 0.18, abs(vHelixGeomNode));
 
 gl_FragColor.rgb += hSssTint * uHelixSssStrength * (0.14 + 0.24 * vHelixCurlEnergy);
 gl_FragColor.rgb += hKvTint * uHelixSssStrength * hVortGlow * 0.26;
+gl_FragColor.rgb += vec3(0.32, 0.86, 0.74) * hNodalLine * uHelixSssStrength * 0.08;
 
 float hCauchySpreadR = clamp((uHelixCauchyN.x - 1.44) * 9.0, 0.05, 1.0);
 float hCauchySpreadG = clamp((uHelixCauchyN.y - 1.44) * 9.0, 0.05, 1.0);
@@ -257,6 +292,9 @@ export interface ModuleGShaderUniformBag {
   uHelixCauchyN: { value: THREE.Vector3 };
   uHelixSssStrength: { value: number };
   uHelixGlassStrength: { value: number };
+  uGeomMode: { value: number };
+  uGeomWavenumberK: { value: number };
+  uGeomPhiWeight: { value: number };
 }
 
 export interface ModuleGFluidEngineSnapshot {
@@ -271,6 +309,10 @@ export interface ModuleGFluidEngineSnapshot {
   nemesisGamma: number;
   gpuPassCount: number;
   opcodeDataHash: number;
+  geomTopology: string;
+  geomSampling: string;
+  geomEulerChi: number;
+  geomWavenumberK: number;
 }
 
 /**
@@ -354,6 +396,9 @@ export function attachHelixFluidKelvinVoigtShader(
     shader.uniforms.uHelixCauchyN = uniforms.uHelixCauchyN;
     shader.uniforms.uHelixSssStrength = uniforms.uHelixSssStrength;
     shader.uniforms.uHelixGlassStrength = uniforms.uHelixGlassStrength;
+    shader.uniforms.uGeomMode = uniforms.uGeomMode;
+    shader.uniforms.uGeomWavenumberK = uniforms.uGeomWavenumberK;
+    shader.uniforms.uGeomPhiWeight = uniforms.uGeomPhiWeight;
 
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\n${HELIX_MESH_KV_DEFORM_VERTEX_PARS}`)
@@ -387,12 +432,18 @@ export class HelixWebGLFluidEngine {
   private opcodeDataHash = 0;
   private gpuPassCount = 0;
   private impulse = 0.65;
+  private geomTopology: string;
+  private geomSampling: string;
+  private geomEulerChi: number;
 
   constructor(initialProfile: OpcodeForceFieldProfile, initialCauchyN = new THREE.Vector3(1.465, 1.471, 1.48)) {
     const encoded = encodeVmOpcodesToFluidDataTexture(initialProfile);
     this.opcodeTexture = encoded.texture;
     this.activeInjectors = encoded.activeCount;
     this.opcodeDataHash = encoded.hash;
+    this.geomTopology = initialProfile.geomSeal.topology;
+    this.geomSampling = initialProfile.geomSeal.sampling;
+    this.geomEulerChi = initialProfile.geomSeal.eulerChi;
 
     const rtOpts: THREE.RenderTargetOptions = {
       type: THREE.UnsignedByteType,
@@ -425,6 +476,9 @@ export class HelixWebGLFluidEngine {
       uHelixCauchyN: { value: initialCauchyN.clone() },
       uHelixSssStrength: { value: 0.65 },
       uHelixGlassStrength: { value: 0.6 },
+      uGeomMode: { value: initialProfile.geomSeal.shaderGeomMode },
+      uGeomWavenumberK: { value: initialProfile.geomSeal.wavenumberK },
+      uGeomPhiWeight: { value: 1.61803398875 },
     };
 
     this.simMaterial = new THREE.ShaderMaterial({
@@ -441,6 +495,9 @@ export class HelixWebGLFluidEngine {
         uNemesisGamma: this.sharedUniforms.uNemesisGamma,
         uOpcodeImpulse: { value: this.impulse },
         uOpcodeCount: { value: this.activeInjectors },
+        uGeomMode: this.sharedUniforms.uGeomMode,
+        uGeomWavenumberK: this.sharedUniforms.uGeomWavenumberK,
+        uGeomPhiWeight: this.sharedUniforms.uGeomPhiWeight,
       },
       vertexShader: HELIX_NS_KV_SIM_VERTEX_SHADER,
       fragmentShader: HELIX_NS_KV_SIM_FRAGMENT_SHADER,
@@ -485,6 +542,11 @@ export class HelixWebGLFluidEngine {
     this.sharedUniforms.uNemesisGamma.value = profile.nemesisGamma;
     this.sharedUniforms.uHelixCurlGain.value = profile.curlStrength;
     this.sharedUniforms.uHelixCymaticHz.value = profile.dominantFrequencyHz;
+    this.sharedUniforms.uGeomMode.value = profile.geomSeal.shaderGeomMode;
+    this.sharedUniforms.uGeomWavenumberK.value = profile.geomSeal.wavenumberK;
+    this.geomTopology = profile.geomSeal.topology;
+    this.geomSampling = profile.geomSeal.sampling;
+    this.geomEulerChi = profile.geomSeal.eulerChi;
     this.simMaterial.uniforms.uOpcodeCount.value = encoded.activeCount;
     this.impulse = Math.max(this.impulse, 0.85);
 
@@ -547,6 +609,10 @@ export class HelixWebGLFluidEngine {
       nemesisGamma: this.sharedUniforms.uNemesisGamma.value,
       gpuPassCount: this.gpuPassCount,
       opcodeDataHash: this.opcodeDataHash,
+      geomTopology: this.geomTopology,
+      geomSampling: this.geomSampling,
+      geomEulerChi: this.geomEulerChi,
+      geomWavenumberK: this.sharedUniforms.uGeomWavenumberK.value,
     };
   }
 

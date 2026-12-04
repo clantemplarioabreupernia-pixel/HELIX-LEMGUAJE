@@ -3,6 +3,7 @@ import { computeCurlNoise3D, stepNemesisCauchy } from './helixPhysics';
 import { stepKelvinVoigt } from './helixSignal';
 import { ParsedScriptInstruction } from './helixVm';
 import { derivePrimeColor } from './primeColor';
+import { evaluateGeomSeal, GeomSealReport } from './helixGeometry';
 
 export interface OpcodeBiopixelInjector {
   lineNumber: number;
@@ -29,6 +30,7 @@ export interface OpcodeForceFieldProfile {
   dominantFrequencyHz: number;
   injectors: OpcodeBiopixelInjector[];
   opcodeBreakdown: { opcode: string; count: number; roleLabel: string }[];
+  geomSeal: GeomSealReport;
 }
 
 export interface BiopixelPhysicsOverrides {
@@ -156,6 +158,13 @@ function classifyOpcodeEffect(inst: ParsedScriptInstruction): {
         weight: 0.95,
         roleLabel: 'Visco-amortiguamiento η',
       };
+    case 'GEOM_SEAL':
+      return {
+        targetStrain: 0.30,
+        vorticitySign: 1,
+        weight: 1.28,
+        roleLabel: 'Sello Topológico χ / A₂ / φ',
+      };
     case 'LOOP':
     case 'FN':
     case 'CALL':
@@ -245,6 +254,7 @@ export function mapProgramOpcodesToBiopixelProfile(
 
   let totalFreq = 0;
   let freqCount = 0;
+  let explicitGeomInst: ParsedScriptInstruction | null = null;
 
   for (let idx = 0; idx < instructions.length; idx++) {
     const inst = instructions[idx];
@@ -285,6 +295,8 @@ export function mapProgramOpcodesToBiopixelProfile(
     } else if (inst.opcode === 'LOOP' || inst.opcode === 'BLOCH_ROT') {
       curlStrength = Math.min(2.2, curlStrength + 0.14);
       elasticityE = Math.min(38, elasticityE + 1.4);
+    } else if (inst.opcode === 'GEOM_SEAL') {
+      explicitGeomInst = inst;
     }
 
     if (injectors.length < 28) {
@@ -336,6 +348,16 @@ export function mapProgramOpcodesToBiopixelProfile(
     .map(([opcode, info]) => ({ opcode, count: info.count, roleLabel: info.roleLabel }))
     .slice(0, 8);
 
+  const geomFreqArg = explicitGeomInst?.args[2];
+  const parsedGeomHz =
+    geomFreqArg && geomFreqArg.toUpperCase() !== '29EDO' ? Number(geomFreqArg) : NaN;
+  const geomSeal = evaluateGeomSeal(
+    explicitGeomInst?.args[0] ?? 'TORUS_T2',
+    explicitGeomInst?.args[1] ?? 'PHI_FIBONACCI',
+    Number.isFinite(parsedGeomHz) && parsedGeomHz > 0 ? parsedGeomHz : dominantFrequencyHz,
+    1,
+  );
+
   return {
     curlStrength: Number(curlStrength.toFixed(3)),
     kinematicViscosity: Number(kinematicViscosity.toFixed(4)),
@@ -346,6 +368,7 @@ export function mapProgramOpcodesToBiopixelProfile(
     dominantFrequencyHz,
     injectors,
     opcodeBreakdown,
+    geomSeal,
   };
 }
 
