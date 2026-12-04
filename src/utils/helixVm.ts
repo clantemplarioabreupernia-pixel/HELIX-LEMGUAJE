@@ -339,8 +339,17 @@ export function compileHelixScript(
       'ᛉᛣ': { opcode: 'BVN_LATTICE', glyphs: 'ᛉᛣ' },
       WEBER_GUARD: { opcode: 'WEBER_GUARD', glyphs: 'ᚹᛋ' },
       'ᚹᛋ': { opcode: 'WEBER_GUARD', glyphs: 'ᚹᛋ' },
-      GEOM_SEAL: { opcode: 'GEOM_SEAL', 'CUBE_6F', 'LIDAR_SCAN', 'RAY_CAST', 'CHAIN_TX', glyphs: 'ᛟᚹ' },
-      'ᛟᚹ': { opcode: 'GEOM_SEAL', 'CUBE_6F', 'LIDAR_SCAN', 'RAY_CAST', 'CHAIN_TX', glyphs: 'ᛟᚹ' },
+      GEOM_SEAL: { opcode: 'GEOM_SEAL', glyphs: 'ᛟᚹ' },
+      'ᛟᚹ': { opcode: 'GEOM_SEAL', glyphs: 'ᛟᚹ' },
+      CUBE_6F: { opcode: 'CUBE_6F', glyphs: 'ᛟᚠ' },
+      'ᛟᚠ': { opcode: 'CUBE_6F', glyphs: 'ᛟᚠ' },
+      LIDAR_SCAN: { opcode: 'LIDAR_SCAN', glyphs: 'ᚣᛣ' },
+      'ᚣᛣ': { opcode: 'LIDAR_SCAN', glyphs: 'ᚣᛣ' },
+      RAY_CAST: { opcode: 'RAY_CAST', glyphs: 'ᚣᚦ' },
+      'ᚣᚦ': { opcode: 'RAY_CAST', glyphs: 'ᚣᚦ' },
+      CHAIN_TX: { opcode: 'CHAIN_TX', glyphs: 'ᛗᚪ' },
+      'ᛗᚪ': { opcode: 'CHAIN_TX', glyphs: 'ᛗᚪ' },
+      
     };
 
     const vocabMatch = byGlyphs.get(head) ?? byOpcode.get(head.toUpperCase());
@@ -1690,5 +1699,6 @@ export function generateGoRuntimeCode(
 ): string {
   return generateStructuredGoScriptFile(instructions, cert);
 }
+
 
 
