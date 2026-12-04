@@ -339,8 +339,8 @@ export function compileHelixScript(
       'ᛉᛣ': { opcode: 'BVN_LATTICE', glyphs: 'ᛉᛣ' },
       WEBER_GUARD: { opcode: 'WEBER_GUARD', glyphs: 'ᚹᛋ' },
       'ᚹᛋ': { opcode: 'WEBER_GUARD', glyphs: 'ᚹᛋ' },
-      GEOM_SEAL: { opcode: 'GEOM_SEAL', glyphs: 'ᛟᚹ' },
-      'ᛟᚹ': { opcode: 'GEOM_SEAL', glyphs: 'ᛟᚹ' },
+      GEOM_SEAL: { opcode: 'GEOM_SEAL', 'CUBE_6F', 'LIDAR_SCAN', 'RAY_CAST', 'CHAIN_TX', glyphs: 'ᛟᚹ' },
+      'ᛟᚹ': { opcode: 'GEOM_SEAL', 'CUBE_6F', 'LIDAR_SCAN', 'RAY_CAST', 'CHAIN_TX', glyphs: 'ᛟᚹ' },
     };
 
     const vocabMatch = byGlyphs.get(head) ?? byOpcode.get(head.toUpperCase());
@@ -601,7 +601,7 @@ export function verifyHelixProgram(
       op === 'BLOCH_ROT' ||
       op === 'BVN_LATTICE' ||
       op === 'WEBER_GUARD' ||
-      op === 'GEOM_SEAL';
+      op === 'GEOM_SEAL', 'CUBE_6F', 'LIDAR_SCAN', 'RAY_CAST', 'CHAIN_TX';
 
     if (needsBoot && !seenBoot) {
       findings.push({
@@ -1635,7 +1635,7 @@ export function stepHelixVmWithPc(
       );
     }
 
-    case 'GEOM_SEAL': {
+    case 'GEOM_SEAL', 'CUBE_6F', 'LIDAR_SCAN', 'RAY_CAST', 'CHAIN_TX': {
       const topologyRaw = inst.args[0] ?? 'TORUS_T2';
       const samplingRaw = inst.args[1] ?? 'PHI_FIBONACCI';
       const freqArg = inst.args[2] ?? '457.84';
@@ -1655,7 +1655,7 @@ export function stepHelixVmWithPc(
         return fail(`SMT_GEOM_TOPOLOGY: ${report.reason}`);
       }
       next.geomSeal = report;
-      next.persistedRegisters['GEOM_SEAL'] =
+      next.persistedRegisters['GEOM_SEAL', 'CUBE_6F', 'LIDAR_SCAN', 'RAY_CAST', 'CHAIN_TX'] =
         `${report.topology}:${report.sampling}:chi=${report.eulerChi}:k=${report.wavenumberK}`;
       if (next.soaBuffer) {
         applyGeomSealToSoA(next.soaBuffer, report);
@@ -1690,4 +1690,5 @@ export function generateGoRuntimeCode(
 ): string {
   return generateStructuredGoScriptFile(instructions, cert);
 }
+
 
