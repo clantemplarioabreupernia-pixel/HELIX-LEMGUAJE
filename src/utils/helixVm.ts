@@ -1,4 +1,11 @@
-import { RUNES } from '../data/runes';
+﻿import { RUNES } from '../data/runes';
+import {
+  createCube6F,
+  Cube6FState,
+  ingestLidarPointsToCube,
+  raycastCubeAndTriggerSolidity,
+  setCubeFaceBit33,
+} from './helixCube6F';
 import { INITIAL_COMPOUND_VOCABULARY, CompoundWord } from '../data/vocabulary';
 import { parseHelixPhrase } from './helixEngine';
 import { solveHelixConstraints, SymbolicReport } from './helixSolver';
@@ -145,6 +152,7 @@ export interface HelixVmState {
   weberRenderedFrames: number;
   nemesisTensionPeak: number;
   geomSeal: GeomSealReport | null;
+  cube6F: Cube6FState | null;
   stepCount: number;
   halted: boolean;
   logs: ExecutionLogEntry[];
@@ -294,6 +302,7 @@ export function createInitialVmState(
     weberRenderedFrames: 0,
     nemesisTensionPeak: 0,
     geomSeal: null,
+    cube6F: null,
     stepCount: 0,
     halted: false,
     logs: [],
@@ -1681,3 +1690,4 @@ export function generateGoRuntimeCode(
 ): string {
   return generateStructuredGoScriptFile(instructions, cert);
 }
+

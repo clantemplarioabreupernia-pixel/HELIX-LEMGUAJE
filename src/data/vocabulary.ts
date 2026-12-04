@@ -1,4 +1,4 @@
-import { OsSubsystem } from './runes';
+﻿import { OsSubsystem } from './runes';
 
 export interface CompoundWord {
   id: string;
@@ -263,5 +263,41 @@ export const INITIAL_COMPOUND_VOCABULARY: CompoundWord[] = [
     osInstruction: 'Emitir trama QPSK 132-bit y estado de escena al servidor WebSocket',
     opcode: 'WS_EMIT',
     subsystem: 'Entrada/Salida',
+  },
+  {
+    id: 'cub-6f',
+    glyphs: 'ᛟᚠ',
+    compoundName: 'CUB-6F',
+    literalGloss: 'dominio · recurso-6f',
+    osInstruction: 'Inicializar Cubo unificado de 6 caras x 33 bits con soberanía atómica P33',
+    opcode: 'CUBE_6F',
+    subsystem: 'Memoria',
+  },
+  {
+    id: 'ldr-scn',
+    glyphs: 'ᚣᛣ',
+    compoundName: 'LDR-SCN',
+    literalGloss: 'puntero · registro-lidar',
+    osInstruction: 'Ingerir nube de puntos espaciales LiDAR al búfer plano SoA',
+    opcode: 'LIDAR_SCAN',
+    subsystem: 'Entrada/Salida',
+  },
+  {
+    id: 'ray-hit',
+    glyphs: 'ᚣᚦ',
+    compoundName: 'RAY-HIT',
+    literalGloss: 'puntero · guarda-raycast',
+    osInstruction: 'Detectar colisión Raycasting 3D y vincular evento a Smart Contract',
+    opcode: 'RAY_CAST',
+    subsystem: 'Procesos',
+  },
+  {
+    id: 'chn-sol',
+    glyphs: 'ᛗᚪ',
+    compoundName: 'CHN-SOL',
+    literalGloss: 'identidad · persistencia-chain',
+    osInstruction: 'Ejecutar Smart Contract Solidity ABI y anclar CID SHA-256 en IPFS',
+    opcode: 'CHAIN_TX',
+    subsystem: 'Seguridad',
   },
 ];

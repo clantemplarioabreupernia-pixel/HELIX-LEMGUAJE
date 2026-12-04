@@ -1,4 +1,4 @@
-import { RUNES } from '../data/runes';
+﻿import { RUNES } from '../data/runes';
 import { INITIAL_COMPOUND_VOCABULARY } from '../data/vocabulary';
 import { ProofCarryingCertificate } from './helixPcc';
 import { solveHelixConstraints } from './helixSolver';
@@ -92,6 +92,10 @@ export const HELIX_GO_OPCODE_DEFINITIONS: GoOpcodeDefinition[] = [
   { opcode: 'IO_GUARD', goConst: 'OpIoGuard', category: 'IO_BUS', glyphs: 'ᚦᚩ', description: 'Canal de E/S autenticado por ACL' },
   { opcode: 'BUF_PAUSE', goConst: 'OpBufPause', category: 'IO_BUS', glyphs: 'ᛚᛁ', description: 'Pausa lectura/escritura del búfer E/S' },
   { opcode: 'PIPE_SEEK', goConst: 'OpPipeSeek', category: 'IO_BUS', glyphs: 'ᛚᚣ', description: 'Reposiciona cursor de tubería' },
+  { opcode: 'CUBE_6F', goConst: 'OpCube6F', category: 'FISICA_CUANTICA', glyphs: 'ᛟᚠ', description: 'Inicializa Cubo de 6 caras x 33 bits (198 bits / 99 símbolos QPSK Z4)' },
+  { opcode: 'LIDAR_SCAN', goConst: 'OpLidarScan', category: 'ESCENA_3D', glyphs: 'ᚣᛣ', description: 'Ingiere nube de puntos LiDAR al búfer plano SoA' },
+  { opcode: 'RAY_CAST', goConst: 'OpRayCast', category: 'ESCENA_3D', glyphs: 'ᚣᚦ', description: 'Raycasting 3D sobre superficie viscoelástica vinculado a contrato' },
+  { opcode: 'CHAIN_TX', goConst: 'OpChainTx', category: 'SEGURIDAD', glyphs: 'ᛗᚪ', description: 'Dispara Smart Contract Solidity ABI y sella CID SHA-256 IPFS' },
 ];
 
 const OPCODE_TO_GO_CONST = new Map<string, GoOpcodeDefinition>(
@@ -1327,3 +1331,4 @@ export function downloadStructuredGoScript(
 
   return { source, summary };
 }
+
